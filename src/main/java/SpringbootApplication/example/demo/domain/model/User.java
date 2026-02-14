@@ -18,7 +18,7 @@ import java.util.Set;
 @Entity
 @RequiredArgsConstructor
 @AllArgsConstructor
-@NoArgsConstructor
+
 @Table(
         name = "users"
 )
