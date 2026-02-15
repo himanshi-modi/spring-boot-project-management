@@ -4,6 +4,7 @@ import SpringbootApplication.example.demo.api.dto.CreateTimeEntryDto;
 import SpringbootApplication.example.demo.application.Exception.InValidTimeEntryException;
 import SpringbootApplication.example.demo.application.Exception.UnauthorizedException;
 import SpringbootApplication.example.demo.domain.Enum.TimeEntryStatus;
+import SpringbootApplication.example.demo.domain.Enum.UserRole;
 import SpringbootApplication.example.demo.domain.model.Project;
 import SpringbootApplication.example.demo.domain.model.TimeEntry;
 import SpringbootApplication.example.demo.domain.model.User;
@@ -137,5 +138,71 @@ public class TimeEntryServiceTest {
 
         verify(timeEntryRepository,never()).save(any(TimeEntry.class));
     }
+    @Test
+    public void approvedEntry_whenOwnerAndStatusIsSubmitted_thenStatusBecomesApproved() throws Exception {
+
+        User currentUser= new User();
+        currentUser.setRole(UserRole.MANAGER);
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(2L);
+
+        timeEntry.setStatus(TimeEntryStatus.SUBMITTED);
+        timeEntry.setUser(currentUser);
+        when(timeEntryRepository.findById(2L)).thenReturn(Optional.of(timeEntry));
+        TimeEntry result= timeEntryService.approveTimeEntry(currentUser,timeEntry.getId());
+
+        assertNotNull(result);
+        assertEquals(TimeEntryStatus.APPROVED,result.getStatus());
+
+        verify(timeEntryRepository).save(any(TimeEntry.class));
+
+    }
+    @Test
+    public void approveTimeEntry_whenNonManagerTriesToApprove_thenthrowException() throws Exception {
+        User currentUser=new User();
+        currentUser.setRole(UserRole.EMPLOYEE);// we got the non owner user from the input in method
+        User managerCurrentUser=new User();
+        managerCurrentUser.setRole(UserRole.MANAGER);
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(2L);
+        timeEntry.setStatus(TimeEntryStatus.SUBMITTED);
+        timeEntry.setUser(currentUser);
+
+        when(timeEntryRepository.findById(2L)).thenReturn(Optional.of(timeEntry));
+
+        UnauthorizedException ex = assertThrows(UnauthorizedException.class, () -> {
+            timeEntryService.approveTimeEntry(currentUser, timeEntry.getId());
+        });
+
+        assertEquals("You cannot approve the time Entry", ex.getMessage());
+
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+
+    }
+
+    @Test
+    public void approveTimeEntry_whenStatusisNotSubmitted_thenThrowException(){
+        User currentUser=new User();
+        currentUser.setRole(UserRole.MANAGER);
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(3L);
+
+        timeEntry.setStatus(TimeEntryStatus.PENDING);
+        timeEntry.setUser(currentUser);
+
+        when(timeEntryRepository.findById(3L)).thenReturn(Optional.of(timeEntry));
+
+        InValidTimeEntryException ex=assertThrows(InValidTimeEntryException.class,()->{
+            timeEntryService.approveTimeEntry(currentUser,timeEntry.getId());
+        });
+
+        assertEquals("Only submitted entries can be approved",ex.getMessage());
+
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+    }
+
+
+
+
 }
 
