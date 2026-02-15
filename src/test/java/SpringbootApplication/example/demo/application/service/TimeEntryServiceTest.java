@@ -2,6 +2,7 @@ package SpringbootApplication.example.demo.application.service;
 
 import SpringbootApplication.example.demo.api.dto.CreateTimeEntryDto;
 import SpringbootApplication.example.demo.application.Exception.InValidTimeEntryException;
+import SpringbootApplication.example.demo.application.Exception.ResourceNotFoundException;
 import SpringbootApplication.example.demo.application.Exception.UnauthorizedException;
 import SpringbootApplication.example.demo.domain.Enum.TimeEntryStatus;
 import SpringbootApplication.example.demo.domain.Enum.UserRole;
@@ -201,7 +202,82 @@ public class TimeEntryServiceTest {
         verify(timeEntryRepository,never()).save(any(TimeEntry.class));
     }
 
+    @Test
+    public void rejectTimeEntry_whenManagerAndStatusIsSubmitted_thenStatusBecomesRejected() throws Exception {
+        User currentUser= new User();
+        currentUser.setRole(UserRole.MANAGER);
 
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(4L);
+        timeEntry.setStatus(TimeEntryStatus.SUBMITTED);
+
+        when(timeEntryRepository.findById(4L)).thenReturn(Optional.of(timeEntry));
+
+        TimeEntry result=timeEntryService.rejectTimeEntry(currentUser,timeEntry.getId());
+
+        assertNotNull(result);
+        assertEquals(TimeEntryStatus.REJECTED,result.getStatus());
+        verify(timeEntryRepository).save(any(TimeEntry.class));
+    }
+
+    @Test
+    public void rejectTimeEntry_whenNonManagerTriesToRejectTheTimeEntry_throwUnauthorizedException(){
+
+        User currentUser= new User();
+        currentUser.setRole(UserRole.EMPLOYEE);
+
+        TimeEntry timeEntry=new TimeEntry();
+        timeEntry.setId(2L);
+
+        when(timeEntryRepository.findById(2L)).thenReturn(Optional.of(timeEntry));
+
+        UnauthorizedException ex= assertThrows(UnauthorizedException.class,()->{
+            timeEntryService.rejectTimeEntry(currentUser,timeEntry.getId());
+        });
+
+        assertEquals("Only managers can reject time entries",ex.getMessage());
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+
+    }
+    @Test
+    public void rejectTimeEntry_whenStatusIsNotSubmiited_thenThrowInvalidTimeEntry(){
+        User currentUser=new User();
+        currentUser.setRole(UserRole.MANAGER);
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(3L);
+
+        timeEntry.setStatus(TimeEntryStatus.PENDING);
+        timeEntry.setUser(currentUser);
+
+        when(timeEntryRepository.findById(3L)).thenReturn(Optional.of(timeEntry));
+
+        InValidTimeEntryException ex=assertThrows(InValidTimeEntryException.class,()->{
+            timeEntryService.rejectTimeEntry(currentUser,timeEntry.getId());
+        });
+
+        assertEquals("Only submitted entries can be rejected",ex.getMessage());
+
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+
+    }
+    @Test
+    public void rejectTimeEntry_whenTimeEntryNotFound_thenThrowResourceNotFoundException(){
+        User currentUser=new User();
+        currentUser.setRole(UserRole.MANAGER);
+
+        TimeEntry timeEntry=new TimeEntry();
+        timeEntry.setId(2L);
+
+        when(timeEntryRepository.findById(2L)).thenReturn(Optional.empty());
+
+        ResourceNotFoundException ex= assertThrows(ResourceNotFoundException.class,()->{
+            timeEntryService.rejectTimeEntry(currentUser,timeEntry.getId());
+        });
+
+        assertEquals("Time Entry not found",ex.getMessage());
+
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+    }
 
 
 }
