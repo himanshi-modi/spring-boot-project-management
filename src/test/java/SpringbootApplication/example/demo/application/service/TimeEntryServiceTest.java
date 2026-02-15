@@ -1,6 +1,8 @@
 package SpringbootApplication.example.demo.application.service;
 
 import SpringbootApplication.example.demo.api.dto.CreateTimeEntryDto;
+import SpringbootApplication.example.demo.application.Exception.InValidTimeEntryException;
+import SpringbootApplication.example.demo.application.Exception.UnauthorizedException;
 import SpringbootApplication.example.demo.domain.Enum.TimeEntryStatus;
 import SpringbootApplication.example.demo.domain.model.Project;
 import SpringbootApplication.example.demo.domain.model.TimeEntry;
@@ -15,11 +17,9 @@ import org.mockito.Mock;
 import org.modelmapper.ModelMapper;
 import org.mockito.MockitoAnnotations;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
 import java.util.Optional;
@@ -79,4 +79,63 @@ public class TimeEntryServiceTest {
 
 
     }
+    @Test
+    public void submitTimeEntry_whenOwnerAndStatusIsPending_thenStatusBecomesSubmitted() throws Exception {
+        User currentUser= new User();
+        TimeEntry timeEntry=new TimeEntry();
+        timeEntry.setId(1L);
+        timeEntry.setStatus(TimeEntryStatus.PENDING);
+        timeEntry.setUser(currentUser);
+
+        when(timeEntryRepository.findById(1L)).thenReturn(Optional.of(timeEntry));
+        TimeEntry result=timeEntryService.submitTimeEntry(currentUser, timeEntry.getId());
+        assertNotNull(result);
+        assertEquals(TimeEntryStatus.SUBMITTED,result.getStatus());
+
+        assertEquals(currentUser,result.getUser());
+        verify(timeEntryRepository).save(any(TimeEntry.class));
+
+
+    }
+    @Test
+    public void submitTimeEntry_whenNonOwnerTriesTo_Submit() throws Exception {
+        User currentUser=new User();       // we got the non owner user from the input in method
+        User ownerCurrentUser=new User();
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(2L);
+        timeEntry.setStatus(TimeEntryStatus.PENDING);
+        timeEntry.setUser(ownerCurrentUser);
+
+        when(timeEntryRepository.findById(2L)).thenReturn(Optional.of(timeEntry));
+
+        UnauthorizedException ex = assertThrows(UnauthorizedException.class, () -> {
+            timeEntryService.submitTimeEntry(currentUser, timeEntry.getId());
+        });
+
+        assertEquals("You are not the owner of this time entry", ex.getMessage());
+
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+
+    }
+
+    @Test
+    public void submitTimeEntry_whenStatusisNotPending_thenThrowException(){
+        User currentUser=new User();
+        TimeEntry timeEntry= new TimeEntry();
+        timeEntry.setId(3L);
+
+        timeEntry.setStatus(TimeEntryStatus.SUBMITTED);
+        timeEntry.setUser(currentUser);
+
+        when(timeEntryRepository.findById(3L)).thenReturn(Optional.of(timeEntry));
+
+        InValidTimeEntryException ex=assertThrows(InValidTimeEntryException.class,()->{
+            timeEntryService.submitTimeEntry(currentUser,timeEntry.getId());
+        });
+
+        assertEquals("Only pending entries can be submitted",ex.getMessage());
+
+        verify(timeEntryRepository,never()).save(any(TimeEntry.class));
+    }
 }
+
